@@ -1,0 +1,776 @@
+local Players = game:GetService("Players")
+local UserInputService = game:GetService("UserInputService")
+local SoundService = game:GetService("SoundService")
+
+local player = Players.LocalPlayer
+while not player do
+	Players:GetPropertyChangedSignal("LocalPlayer"):Wait()
+	player = Players.LocalPlayer
+end
+local mouse = player:GetMouse()
+
+local BATCH_SIZE = 60
+local ROOTS = {
+	workspace, Players, game:GetService("ReplicatedStorage"),
+	game:GetService("Lighting"), game:GetService("StarterGui"), game:GetService("StarterPack")
+}
+local CREATABLE = {
+	"Folder", "Part", "Model", "PointLight", "Highlight",
+	"Sound", "StringValue", "NumberValue", "BoolValue", "Frame", "TextLabel", "TextButton"
+}
+local ICONS = {
+	Workspace = "🌍", Players = "👥", Folder = "📁", Model = "📦", Part = "🧱", MeshPart = "🔷",
+	Script = "📜", LocalScript = "📄", ModuleScript = "🧩", Sound = "🔊", PointLight = "💡",
+	ScreenGui = "🖥️", Frame = "⬜", TextLabel = "🔤", TextButton = "🔘", ImageLabel = "🖼️",
+	Lighting = "☀️", ReplicatedStorage = "🗄️", StarterGui = "🎨", RemoteEvent = "📡", RemoteFunction = "⚡"
+}
+
+local function getIcon(obj)
+	if ICONS[obj.ClassName] then return ICONS[obj.ClassName] end
+	if obj:IsA("BasePart") then return "🧱" end
+	if obj:IsA("Light") then return "💡" end
+	if obj:IsA("GuiObject") then return "🪟" end
+	return "🔹"
+end
+
+local function addCorner(p, r)
+	local c = Instance.new("UICorner")
+	c.CornerRadius = UDim.new(0, r or 8)
+	c.Parent = p
+	return c
+end
+
+local function addStroke(p, col, th)
+	local s = Instance.new("UIStroke")
+	s.Color = col or Color3.fromRGB(60, 60, 68)
+	s.Thickness = th or 1
+	s.ApplyStrokeMode = Enum.ApplyStrokeMode.Border
+	s.Parent = p
+	return s
+end
+local gui = Instance.new("ScreenGui")
+gui.Name = "Win11ExplorerPro"
+gui.ResetOnSpawn = false
+gui.DisplayOrder = 999
+
+local okCore = pcall(function()
+	gui.Parent = game:GetService("CoreGui")
+end)
+if not okCore then
+	gui.Parent = player:WaitForChild("PlayerGui")
+end
+
+local previewSound = Instance.new("Sound")
+previewSound.Parent = SoundService
+
+local gizmoFolder = Instance.new("Folder")
+gizmoFolder.Name = "BToolsGizmos"
+gizmoFolder.Parent = gui
+
+local selBox = Instance.new("SelectionBox")
+selBox.LineThickness = 0.04
+selBox.Color3 = Color3.fromRGB(0, 140, 255)
+selBox.Parent = gizmoFolder
+
+local moveHandles = Instance.new("Handles")
+moveHandles.Style = Enum.HandlesStyle.Movement
+moveHandles.Parent = gizmoFolder
+
+local resizeHandles = Instance.new("Handles")
+resizeHandles.Style = Enum.HandlesStyle.Resize
+resizeHandles.Parent = gizmoFolder
+
+local arcHandles = Instance.new("ArcHandles")
+arcHandles.Parent = gizmoFolder
+
+local guiGizmoBox = Instance.new("Frame")
+guiGizmoBox.BackgroundColor3 = Color3.fromRGB(0, 140, 255)
+guiGizmoBox.BackgroundTransparency = 0.85
+guiGizmoBox.BorderSizePixel = 0
+guiGizmoBox.Visible = false
+guiGizmoBox.ZIndex = 900
+guiGizmoBox.Active = true
+guiGizmoBox.Parent = gui
+addStroke(guiGizmoBox, Color3.fromRGB(0, 170, 255), 2)
+
+local guiResizeGrip = Instance.new("TextButton")
+guiResizeGrip.Size = UDim2.new(0, 14, 0, 14)
+guiResizeGrip.Position = UDim2.new(1, -7, 1, -7)
+guiResizeGrip.BackgroundColor3 = Color3.fromRGB(0, 170, 255)
+guiResizeGrip.Text = ""
+guiResizeGrip.ZIndex = 905
+guiResizeGrip.Parent = guiGizmoBox
+addCorner(guiResizeGrip, 4)
+local guiPreview = Instance.new("Frame")
+guiPreview.Size = UDim2.new(0, 420, 0, 340)
+guiPreview.Position = UDim2.new(0.5, -210, 0.5, -170)
+guiPreview.BackgroundColor3 = Color3.fromRGB(22, 22, 28)
+guiPreview.Visible = false
+guiPreview.ZIndex = 500
+guiPreview.Active = true
+guiPreview.Draggable = true
+guiPreview.Parent = gui
+addCorner(guiPreview, 10)
+addStroke(guiPreview, Color3.fromRGB(0, 120, 212), 1.5)
+
+local prevTop = Instance.new("Frame")
+prevTop.Size = UDim2.new(1, 0, 0, 34)
+prevTop.BackgroundColor3 = Color3.fromRGB(32, 32, 40)
+prevTop.BorderSizePixel = 0
+prevTop.ZIndex = 501
+prevTop.Parent = guiPreview
+addCorner(prevTop, 10)
+
+local prevTitle = Instance.new("TextLabel")
+prevTitle.Size = UDim2.new(1, -210, 1, 0)
+prevTitle.Position = UDim2.new(0, 10, 0, 0)
+prevTitle.BackgroundTransparency = 1
+prevTitle.TextXAlignment = Enum.TextXAlignment.Left
+prevTitle.Font = Enum.Font.GothamBold
+prevTitle.TextSize = 11
+prevTitle.TextColor3 = Color3.new(1, 1, 1)
+prevTitle.Text = "🖼️ Превью GUI"
+prevTitle.ZIndex = 502
+prevTitle.Parent = prevTop
+
+local prevFitBtn = Instance.new("TextButton")
+prevFitBtn.Size = UDim2.new(0, 74, 0, 24)
+prevFitBtn.Position = UDim2.new(1, -196, 0, 5)
+prevFitBtn.BackgroundColor3 = Color3.fromRGB(0, 103, 192)
+prevFitBtn.Font = Enum.Font.GothamBold
+prevFitBtn.TextSize = 10
+prevFitBtn.TextColor3 = Color3.new(1, 1, 1)
+prevFitBtn.Text = "📐 Вписать"
+prevFitBtn.ZIndex = 502
+prevFitBtn.Parent = prevTop
+addCorner(prevFitBtn, 5)
+local prevBgBtn = Instance.new("TextButton")
+prevBgBtn.Size = UDim2.new(0, 76, 0, 24)
+prevBgBtn.Position = UDim2.new(1, -116, 0, 5)
+prevBgBtn.BackgroundColor3 = Color3.fromRGB(55, 55, 68)
+prevBgBtn.Font = Enum.Font.GothamBold
+prevBgBtn.TextSize = 10
+prevBgBtn.TextColor3 = Color3.new(1, 1, 1)
+prevBgBtn.Text = "🎨 Фон: Тёмн"
+prevBgBtn.ZIndex = 502
+prevBgBtn.Parent = prevTop
+addCorner(prevBgBtn, 5)
+
+local closePrev = Instance.new("TextButton")
+closePrev.Size = UDim2.new(0, 28, 0, 24)
+closePrev.Position = UDim2.new(1, -34, 0, 5)
+closePrev.BackgroundColor3 = Color3.fromRGB(196, 43, 28)
+closePrev.TextColor3 = Color3.new(1, 1, 1)
+closePrev.Font = Enum.Font.GothamBold
+closePrev.TextSize = 12
+closePrev.Text = "✕"
+closePrev.ZIndex = 502
+closePrev.Parent = prevTop
+addCorner(closePrev, 5)
+
+local previewStage = Instance.new("Frame")
+previewStage.Size = UDim2.new(1, -16, 1, -44)
+previewStage.Position = UDim2.new(0, 8, 0, 38)
+previewStage.BackgroundColor3 = Color3.fromRGB(36, 36, 44)
+previewStage.ClipsDescendants = true
+previewStage.ZIndex = 501
+previewStage.Parent = guiPreview
+addCorner(previewStage, 6)
+
+local prevBgDark = true
+prevBgBtn.MouseButton1Click:Connect(function()
+	prevBgDark = not prevBgDark
+	previewStage.BackgroundColor3 = prevBgDark and Color3.fromRGB(36, 36, 44) or Color3.fromRGB(225, 225, 232)
+	prevBgBtn.Text = prevBgDark and "🎨 Фон: Тёмн" or "🎨 Фон: Светл"
+end)
+closePrev.MouseButton1Click:Connect(function()
+	guiPreview.Visible = false
+	previewStage:ClearAllChildren()
+end)
+local taskbarBtn = Instance.new("TextButton")
+taskbarBtn.Size = UDim2.new(0, 145, 0, 36)
+taskbarBtn.Position = UDim2.new(0.5, -72, 1, -48)
+taskbarBtn.BackgroundColor3 = Color3.fromRGB(32, 32, 38)
+taskbarBtn.TextColor3 = Color3.fromRGB(240, 240, 245)
+taskbarBtn.Font = Enum.Font.GothamMedium
+taskbarBtn.TextSize = 13
+taskbarBtn.Text = "📁 Проводник [F4]"
+taskbarBtn.Visible = false
+taskbarBtn.Parent = gui
+addCorner(taskbarBtn, 8)
+
+local main = Instance.new("Frame")
+main.Size = UDim2.new(0, 840, 0, 520)
+main.Position = UDim2.new(0.5, -420, 0.5, -260)
+main.BackgroundColor3 = Color3.fromRGB(25, 25, 30)
+main.BackgroundTransparency = 0.04
+main.ClipsDescendants = true
+main.Active = true
+main.Draggable = true
+main.Parent = gui
+addCorner(main, 12)
+addStroke(main, Color3.fromRGB(68, 68, 78), 1.2)
+
+local winResizeGrip = Instance.new("TextButton")
+winResizeGrip.Size = UDim2.new(0, 18, 0, 18)
+winResizeGrip.Position = UDim2.new(1, -18, 1, -18)
+winResizeGrip.BackgroundColor3 = Color3.fromRGB(0, 120, 212)
+winResizeGrip.BackgroundTransparency = 0.35
+winResizeGrip.Font = Enum.Font.GothamBold
+winResizeGrip.TextSize = 11
+winResizeGrip.TextColor3 = Color3.new(1, 1, 1)
+winResizeGrip.Text = "↘"
+winResizeGrip.ZIndex = 30
+winResizeGrip.Parent = main
+addCorner(winResizeGrip, 4)
+
+local titleBar = Instance.new("Frame")
+titleBar.Size = UDim2.new(1, 0, 0, 36)
+titleBar.BackgroundColor3 = Color3.fromRGB(32, 32, 38)
+titleBar.BorderSizePixel = 0
+titleBar.Parent = main
+local tabBar = Instance.new("ScrollingFrame")
+tabBar.Size = UDim2.new(1, -96, 1, -4)
+tabBar.Position = UDim2.new(0, 8, 0, 4)
+tabBar.BackgroundTransparency = 1
+tabBar.BorderSizePixel = 0
+tabBar.ScrollBarThickness = 0
+tabBar.ScrollingDirection = Enum.ScrollingDirection.X
+tabBar.AutomaticCanvasSize = Enum.AutomaticSize.X
+tabBar.CanvasSize = UDim2.new(0, 0, 0, 0)
+tabBar.Parent = titleBar
+
+local tabLayout = Instance.new("UIListLayout")
+tabLayout.FillDirection = Enum.FillDirection.Horizontal
+tabLayout.VerticalAlignment = Enum.VerticalAlignment.Bottom
+tabLayout.Padding = UDim.new(0, 4)
+tabLayout.SortOrder = Enum.SortOrder.LayoutOrder
+tabLayout.Parent = tabBar
+
+local addTabBtn = Instance.new("TextButton")
+addTabBtn.Size = UDim2.new(0, 28, 0, 28)
+addTabBtn.BackgroundColor3 = Color3.fromRGB(45, 45, 55)
+addTabBtn.Font = Enum.Font.GothamBold
+addTabBtn.TextSize = 14
+addTabBtn.TextColor3 = Color3.new(1, 1, 1)
+addTabBtn.Text = "+"
+addTabBtn.LayoutOrder = 999
+addTabBtn.Parent = tabBar
+addCorner(addTabBtn, 6)
+
+local minBtn = Instance.new("TextButton")
+minBtn.Size = UDim2.new(0, 44, 0, 36)
+minBtn.Position = UDim2.new(1, -88, 0, 0)
+minBtn.BackgroundTransparency = 1
+minBtn.Font = Enum.Font.Gotham
+minBtn.TextSize = 14
+minBtn.TextColor3 = Color3.fromRGB(230, 230, 235)
+minBtn.Text = "—"
+minBtn.Parent = titleBar
+
+local destroyBtn = Instance.new("TextButton")
+destroyBtn.Size = UDim2.new(0, 44, 0, 36)
+destroyBtn.Position = UDim2.new(1, -44, 0, 0)
+destroyBtn.BackgroundColor3 = Color3.fromRGB(196, 43, 28)
+destroyBtn.BackgroundTransparency = 1
+destroyBtn.Font = Enum.Font.Gotham
+destroyBtn.TextSize = 15
+destroyBtn.TextColor3 = Color3.fromRGB(230, 230, 235)
+destroyBtn.Text = "✕"
+destroyBtn.Parent = titleBar
+local navBar = Instance.new("Frame")
+navBar.Size = UDim2.new(1, -16, 0, 34)
+navBar.Position = UDim2.new(0, 8, 0, 42)
+navBar.BackgroundTransparency = 1
+navBar.Parent = main
+
+local function makeNavBtn(txt, x, w, col)
+	local b = Instance.new("TextButton")
+	b.Size = UDim2.new(0, w or 30, 0, 30)
+	b.Position = UDim2.new(0, x, 0, 2)
+	b.BackgroundColor3 = col or Color3.fromRGB(38, 38, 45)
+	b.Font = Enum.Font.GothamBold
+	b.TextSize = 11
+	b.TextColor3 = Color3.fromRGB(235, 235, 242)
+	b.Text = txt
+	b.Parent = navBar
+	addCorner(b, 6)
+	addStroke(b, Color3.fromRGB(55, 55, 65), 1)
+	return b
+end
+
+local backBtn = makeNavBtn("←", 0, 26)
+local upBtn = makeNavBtn("↑", 30, 26)
+local homeBtn = makeNavBtn("🏠", 60, 28)
+local createMenuBtn = makeNavBtn("+ Создать", 92, 72, Color3.fromRGB(0, 103, 192))
+local pickWorldBtn = makeNavBtn("🖱️ Выбор[V]", 168, 74)
+local btoolMoveBtn = makeNavBtn("Move[T]", 246, 52)
+local btoolRotBtn = makeNavBtn("Rot[R]", 302, 46)
+local btoolSizeBtn = makeNavBtn("Size[B]", 352, 48)
+local pasteBtn = makeNavBtn("📋", 404, 28, Color3.fromRGB(45, 110, 65))
+pasteBtn.Visible = false
+
+local pathBox = Instance.new("TextBox")
+pathBox.Size = UDim2.new(1, -595, 0, 30)
+pathBox.Position = UDim2.new(0, 436, 0, 2)
+pathBox.BackgroundColor3 = Color3.fromRGB(34, 34, 41)
+pathBox.TextXAlignment = Enum.TextXAlignment.Left
+pathBox.Font = Enum.Font.Code
+pathBox.TextSize = 11
+pathBox.TextColor3 = Color3.fromRGB(210, 210, 220)
+pathBox.Text = "game"
+pathBox.TextEditable = false
+pathBox.ClearTextOnFocus = false
+pathBox.ClipsDescendants = true
+pathBox.Parent = navBar
+addCorner(pathBox, 6)
+local searchBox = Instance.new("TextBox")
+searchBox.Size = UDim2.new(0, 152, 0, 30)
+searchBox.Position = UDim2.new(1, -152, 0, 2)
+searchBox.BackgroundColor3 = Color3.fromRGB(34, 34, 41)
+searchBox.TextXAlignment = Enum.TextXAlignment.Left
+searchBox.Font = Enum.Font.Gotham
+searchBox.TextSize = 12
+searchBox.TextColor3 = Color3.fromRGB(240, 240, 245)
+searchBox.PlaceholderText = " 🔍 Поиск..."
+searchBox.Text = ""
+searchBox.ClearTextOnFocus = false
+searchBox.Parent = navBar
+addCorner(searchBox, 6)
+
+local createDropdown = Instance.new("Frame")
+createDropdown.Size = UDim2.new(0, 160, 0, #CREATABLE * 25 + 8)
+createDropdown.Position = UDim2.new(0, 100, 0, 78)
+createDropdown.BackgroundColor3 = Color3.fromRGB(34, 34, 42)
+createDropdown.Visible = false
+createDropdown.ZIndex = 20
+createDropdown.Parent = main
+addCorner(createDropdown, 8)
+local dropLayout = Instance.new("UIListLayout")
+dropLayout.Padding = UDim.new(0, 2)
+dropLayout.Parent = createDropdown
+
+local sidePane = Instance.new("ScrollingFrame")
+sidePane.Size = UDim2.new(0, 145, 1, -112)
+sidePane.Position = UDim2.new(0, 8, 0, 82)
+sidePane.BackgroundColor3 = Color3.fromRGB(30, 30, 36)
+sidePane.BorderSizePixel = 0
+sidePane.AutomaticCanvasSize = Enum.AutomaticSize.Y
+sidePane.CanvasSize = UDim2.new(0, 0, 0, 0)
+sidePane.ScrollBarThickness = 4
+sidePane.Parent = main
+addCorner(sidePane, 8)
+local sideLayout = Instance.new("UIListLayout")
+sideLayout.Padding = UDim.new(0, 3)
+sideLayout.Parent = sidePane
+local centerPane = Instance.new("ScrollingFrame")
+centerPane.Size = UDim2.new(1, -455, 1, -112)
+centerPane.Position = UDim2.new(0, 159, 0, 82)
+centerPane.BackgroundColor3 = Color3.fromRGB(28, 28, 34)
+centerPane.BorderSizePixel = 0
+centerPane.AutomaticCanvasSize = Enum.AutomaticSize.Y
+centerPane.CanvasSize = UDim2.new(0, 0, 0, 0)
+centerPane.ScrollBarThickness = 5
+centerPane.Parent = main
+addCorner(centerPane, 8)
+local centerLayout = Instance.new("UIListLayout")
+centerLayout.Padding = UDim.new(0, 2)
+centerLayout.SortOrder = Enum.SortOrder.LayoutOrder
+centerLayout.Parent = centerPane
+
+local detailsPane = Instance.new("ScrollingFrame")
+detailsPane.Size = UDim2.new(0, 282, 1, -112)
+detailsPane.Position = UDim2.new(1, -290, 0, 82)
+detailsPane.BackgroundColor3 = Color3.fromRGB(30, 30, 36)
+detailsPane.BorderSizePixel = 0
+detailsPane.AutomaticCanvasSize = Enum.AutomaticSize.Y
+detailsPane.CanvasSize = UDim2.new(0, 0, 0, 0)
+detailsPane.ScrollBarThickness = 4
+detailsPane.Parent = main
+addCorner(detailsPane, 8)
+local detailsLayout = Instance.new("UIListLayout")
+detailsLayout.Padding = UDim.new(0, 5)
+detailsLayout.SortOrder = Enum.SortOrder.LayoutOrder
+detailsLayout.Parent = detailsPane
+
+local statusBar = Instance.new("TextLabel")
+statusBar.Size = UDim2.new(1, -30, 0, 22)
+statusBar.Position = UDim2.new(0, 10, 1, -24)
+statusBar.BackgroundTransparency = 1
+statusBar.TextXAlignment = Enum.TextXAlignment.Left
+statusBar.Font = Enum.Font.Gotham
+statusBar.TextSize = 11
+statusBar.TextColor3 = Color3.fromRGB(155, 155, 170)
+statusBar.Text = "Ctrl+D Дублировать | V Выбор в мире | ↘ Растянуть окно"
+statusBar.Parent = main
+local currentFolder, selectedObj, selectedRow = nil, nil, nil
+local clipboardObj, clipboardMode = nil, nil
+local history, tabs, activeTab = {}, {}, 1
+local lastClickObj, lastClickTime = nil, 0
+local cachedItems, renderedCount, renderToken, loadMoreBtn = {}, 0, 0, nil
+local btoolMode, pickWorldMode = "none", false
+local renderCenter, updateDetails, renderTabs, switchTab
+
+local function getFullPath(obj)
+	if not obj or obj == game then return "game" end
+	return "game." .. obj:GetFullName()
+end
+
+local function syncGuiGizmo()
+	if selectedObj and selectedObj:IsA("GuiObject") and (btoolMode == "move" or btoolMode == "resize") then
+		local pos, sz = selectedObj.AbsolutePosition, selectedObj.AbsoluteSize
+		guiGizmoBox.Position = UDim2.fromOffset(pos.X, pos.Y)
+		guiGizmoBox.Size = UDim2.fromOffset(math.max(12, sz.X), math.max(12, sz.Y))
+		guiResizeGrip.Visible = (btoolMode == "resize")
+		guiGizmoBox.Visible = true
+	else
+		guiGizmoBox.Visible = false
+	end
+end
+
+local function updateGizmos()
+	local targetPart = nil
+	if selectedObj then
+		if selectedObj:IsA("BasePart") then targetPart = selectedObj
+		elseif selectedObj:IsA("Model") then targetPart = selectedObj.PrimaryPart or selectedObj:FindFirstChildWhichIsA("BasePart", true) end
+	end
+	selBox.Adornee = selectedObj and (selectedObj:IsA("BasePart") or selectedObj:IsA("Model")) and selectedObj or nil
+	moveHandles.Adornee = (btoolMode == "move") and targetPart or nil
+	arcHandles.Adornee = (btoolMode == "rotate") and targetPart or nil
+	resizeHandles.Adornee = (btoolMode == "resize") and targetPart or nil
+	syncGuiGizmo()
+
+	btoolMoveBtn.BackgroundColor3 = (btoolMode == "move") and Color3.fromRGB(0, 103, 192) or Color3.fromRGB(38, 38, 45)
+	btoolRotBtn.BackgroundColor3 = (btoolMode == "rotate") and Color3.fromRGB(0, 103, 192) or Color3.fromRGB(38, 38, 45)
+	btoolSizeBtn.BackgroundColor3 = (btoolMode == "resize") and Color3.fromRGB(0, 103, 192) or Color3.fromRGB(38, 38, 45)
+	pickWorldBtn.BackgroundColor3 = pickWorldMode and Color3.fromRGB(16, 137, 62) or Color3.fromRGB(38, 38, 45)
+end
+local function setBTool(mode)
+	btoolMode = (btoolMode == mode) and "none" or mode
+	updateGizmos()
+end
+
+local function duplicateObj(obj)
+	if not obj or obj.Parent == game then return end
+	local ok, cl = pcall(function() return obj:Clone() end)
+	if ok and cl then
+		cl.Name = obj.Name .. "_Copy"
+		cl.Parent = obj.Parent
+		if cl:IsA("BasePart") then cl.CFrame = cl.CFrame + Vector3.new(2, 0, 0) end
+		statusBar.Text = "📑 Дублирован: " .. cl.Name
+		renderCenter()
+		selectedObj = cl
+		updateGizmos()
+		updateDetails(cl)
+	end
+end
+
+local resizeWinStart, resizeWinSize = nil, nil
+winResizeGrip.InputBegan:Connect(function(inp)
+	if inp.UserInputType == Enum.UserInputType.MouseButton1 then
+		resizeWinStart = Vector2.new(inp.Position.X, inp.Position.Y)
+		resizeWinSize = main.AbsoluteSize
+	end
+end)
+
+local guiDragState, dragStartMouse, dragStartUDim = nil, nil, nil
+guiGizmoBox.InputBegan:Connect(function(inp)
+	if inp.UserInputType == Enum.UserInputType.MouseButton1 and selectedObj and selectedObj:IsA("GuiObject") and btoolMode == "move" then
+		guiDragState = "move"; dragStartMouse = Vector2.new(inp.Position.X, inp.Position.Y); dragStartUDim = selectedObj.Position
+	end
+end)
+guiResizeGrip.InputBegan:Connect(function(inp)
+	if inp.UserInputType == Enum.UserInputType.MouseButton1 and selectedObj and selectedObj:IsA("GuiObject") then
+		guiDragState = "resize"; dragStartMouse = Vector2.new(inp.Position.X, inp.Position.Y); dragStartUDim = selectedObj.Size
+	end
+end)
+UserInputService.InputChanged:Connect(function(inp)
+	if inp.UserInputType ~= Enum.UserInputType.MouseMovement then return end
+	if resizeWinStart then
+		local d = Vector2.new(inp.Position.X, inp.Position.Y) - resizeWinStart
+		main.Size = UDim2.fromOffset(math.max(620, resizeWinSize.X + d.X), math.max(360, resizeWinSize.Y + d.Y))
+	elseif guiDragState and selectedObj and selectedObj:IsA("GuiObject") then
+		local d = Vector2.new(inp.Position.X, inp.Position.Y) - dragStartMouse
+		if guiDragState == "move" then
+			selectedObj.Position = UDim2.new(dragStartUDim.X.Scale, dragStartUDim.X.Offset + d.X, dragStartUDim.Y.Scale, dragStartUDim.Y.Offset + d.Y)
+		else
+			selectedObj.Size = UDim2.new(dragStartUDim.X.Scale, math.max(10, dragStartUDim.X.Offset + d.X), dragStartUDim.Y.Scale, math.max(10, dragStartUDim.Y.Offset + d.Y))
+		end
+		syncGuiGizmo()
+	end
+end)
+
+UserInputService.InputEnded:Connect(function(inp)
+	if inp.UserInputType == Enum.UserInputType.MouseButton1 then
+		resizeWinStart = nil
+		if guiDragState then guiDragState = nil; if selectedObj then updateDetails(selectedObj) end end
+	end
+end)
+
+local dragStartCF, dragStartSize = nil, nil
+moveHandles.MouseButton1Down:Connect(function() if selectedObj then dragStartCF = selectedObj:IsA("Model") and selectedObj:GetPivot() or selectedObj.CFrame end end)
+moveHandles.MouseDrag:Connect(function(face, dist)
+	if not selectedObj or not dragStartCF then return end
+	local off = Vector3.FromNormalId(face) * dist
+	if selectedObj:IsA("Model") then selectedObj:PivotTo(dragStartCF + off) else selectedObj.CFrame = dragStartCF + off end
+end)
+arcHandles.MouseButton1Down:Connect(function() if selectedObj then dragStartCF = selectedObj:IsA("Model") and selectedObj:GetPivot() or selectedObj.CFrame end end)
+arcHandles.MouseDrag:Connect(function(axis, ang)
+	if not selectedObj or not dragStartCF then return end
+	local rot = CFrame.fromAxisAngle(Vector3.FromAxis(axis), ang)
+	if selectedObj:IsA("Model") then selectedObj:PivotTo(dragStartCF * rot) else selectedObj.CFrame = dragStartCF * rot end
+end)
+resizeHandles.MouseButton1Down:Connect(function() local p = resizeHandles.Adornee; if p then dragStartCF, dragStartSize = p.CFrame, p.Size end end)
+resizeHandles.MouseDrag:Connect(function(face, dist)
+	local p = resizeHandles.Adornee; if not p or not dragStartCF then return end
+	local dir = Vector3.FromNormalId(face)
+	local d = Vector3.new(math.abs(dir.X), math.abs(dir.Y), math.abs(dir.Z)) * dist
+	p.Size = Vector3.new(math.max(0.1, dragStartSize.X + d.X), math.max(0.1, dragStartSize.Y + d.Y), math.max(0.1, dragStartSize.Z + d.Z))
+	p.CFrame = dragStartCF * CFrame.new(dir * (dist / 2))
+end)
+local previewFitMode, currentPreviewTarget = true, nil
+local function openGuiPreview(obj)
+	currentPreviewTarget = obj; previewStage:ClearAllChildren(); guiPreview.Visible = true
+	prevTitle.Text = "🖼️ " .. obj.Name .. " [" .. obj.ClassName .. "]"
+	local function prep(inst)
+		if inst:IsA("GuiObject") then
+			inst.Visible = true; inst.Active = true; inst.Draggable = true; inst.ZIndex = math.max(505, inst.ZIndex + 500)
+			if previewFitMode then
+				inst.Position = UDim2.new(0.5, 0, 0.5, 0); inst.AnchorPoint = Vector2.new(0.5, 0.5)
+				if inst.Size.X.Offset > 380 or inst.Size.Y.Offset > 270 or (inst.Size.X.Scale == 0 and inst.Size.X.Offset == 0) then
+					inst.Size = UDim2.new(0.85, 0, 0.85, 0)
+				end
+			end
+		end
+		for _, d in ipairs(inst:GetDescendants()) do
+			if d:IsA("GuiObject") then d.ZIndex = math.max(506, d.ZIndex + 500) end
+			if d:IsA("LuaSourceContainer") then d:Destroy() end
+		end
+	end
+	if obj:IsA("LayerCollector") then
+		for _, ch in ipairs(obj:GetChildren()) do local ok, cl = pcall(function() return ch:Clone() end); if ok and cl then prep(cl); cl.Parent = previewStage end end
+	elseif obj:IsA("GuiObject") then
+		local ok, cl = pcall(function() return obj:Clone() end); if ok and cl then prep(cl); cl.Parent = previewStage end
+	end
+end
+
+prevFitBtn.MouseButton1Click:Connect(function()
+	previewFitMode = not previewFitMode; prevFitBtn.Text = previewFitMode and "📐 Вписать" or "📐 1:1"
+	if currentPreviewTarget then openGuiPreview(currentPreviewTarget) end
+end)
+
+local function makeActionBtn(parent, txt, col, order)
+	local b = Instance.new("TextButton")
+	b.Size = UDim2.new(1, 0, 0, 25); b.BackgroundColor3 = col; b.Font = Enum.Font.GothamBold
+	b.TextSize = 11; b.TextColor3 = Color3.new(1, 1, 1); b.Text = txt; b.LayoutOrder = order; b.Parent = parent
+	addCorner(b, 5); return b
+end
+local function addPropEditor(obj, propName, val, order)
+	local row = Instance.new("Frame")
+	row.Size = UDim2.new(1, 0, 0, 24); row.BackgroundColor3 = Color3.fromRGB(38, 38, 46); row.LayoutOrder = order; row.Parent = detailsPane; addCorner(row, 4)
+	local lbl = Instance.new("TextLabel")
+	lbl.Size = UDim2.new(0.4, 0, 1, 0); lbl.Position = UDim2.new(0, 6, 0, 0); lbl.BackgroundTransparency = 1; lbl.TextXAlignment = Enum.TextXAlignment.Left
+	lbl.Font = Enum.Font.Gotham; lbl.TextSize = 11; lbl.TextColor3 = Color3.fromRGB(175, 175, 190); lbl.Text = propName; lbl.Parent = row
+	local box = Instance.new("TextBox")
+	box.Size = UDim2.new(0.57, -6, 1, -4); box.Position = UDim2.new(0.43, 0, 0, 2); box.BackgroundColor3 = Color3.fromRGB(24, 24, 30)
+	box.Font = Enum.Font.Code; box.TextSize = 11; box.TextColor3 = Color3.fromRGB(240, 240, 245); box.ClearTextOnFocus = false; box.Parent = row; addCorner(box, 4)
+
+	if typeof(val) == "Color3" then box.Text = string.format("%d,%d,%d", math.round(val.R*255), math.round(val.G*255), math.round(val.B*255))
+	elseif typeof(val) == "Vector3" then box.Text = string.format("%.1f,%.1f,%.1f", val.X, val.Y, val.Z)
+	elseif typeof(val) == "UDim2" then box.Text = string.format("%.2f,%d,%.2f,%d", val.X.Scale, val.X.Offset, val.Y.Scale, val.Y.Offset)
+	else box.Text = tostring(val) end
+
+	box.FocusLost:Connect(function()
+		local txt = box.Text
+		pcall(function()
+			local t = typeof(val)
+			if t == "string" then obj[propName] = txt
+			elseif t == "number" then obj[propName] = tonumber(txt) or val
+			elseif t == "boolean" then obj[propName] = (txt:lower() == "true" or txt == "1")
+			elseif t == "Vector3" then local x,y,z = txt:match("([^,]+),([^,]+),([^,]+)"); if x then obj[propName] = Vector3.new(tonumber(x),tonumber(y),tonumber(z)) end
+			elseif t == "Color3" then local r,g,b = txt:match("([^,]+),([^,]+),([^,]+)"); if r then obj[propName] = Color3.fromRGB(tonumber(r),tonumber(g),tonumber(b)) end
+			elseif t == "UDim2" then local xs,xo,ys,yo = txt:match("([^,]+),([^,]+),([^,]+),([^,]+)"); if xs then obj[propName] = UDim2.new(tonumber(xs),tonumber(xo),tonumber(ys),tonumber(yo)) end end
+		end)
+		syncGuiGizmo(); if propName == "Name" then renderCenter() end
+	end)
+end
+updateDetails = function(obj)
+	for _, c in ipairs(detailsPane:GetChildren()) do if not c:IsA("UIListLayout") then c:Destroy() end end
+	if not obj or (not obj.Parent and obj ~= game) then return end
+
+	local fullPathBox = Instance.new("TextBox")
+	fullPathBox.Size = UDim2.new(1, 0, 0, 34); fullPathBox.BackgroundColor3 = Color3.fromRGB(22, 22, 28)
+	fullPathBox.TextColor3 = Color3.fromRGB(140, 200, 255); fullPathBox.Font = Enum.Font.Code; fullPathBox.TextSize = 10
+	fullPathBox.TextWrapped = true; fullPathBox.TextEditable = false; fullPathBox.ClearTextOnFocus = false
+	fullPathBox.Text = getFullPath(obj); fullPathBox.LayoutOrder = 0; fullPathBox.Parent = detailsPane; addCorner(fullPathBox, 5)
+
+	if obj.Parent ~= game then
+		makeActionBtn(detailsPane, "📑 Ctrl+D Дублировать", Color3.fromRGB(45, 115, 95), 1).MouseButton1Click:Connect(function() duplicateObj(obj) end)
+		makeActionBtn(detailsPane, "📋 Ctrl+C Копировать", Color3.fromRGB(55, 85, 130), 2).MouseButton1Click:Connect(function() clipboardObj, clipboardMode, pasteBtn.Visible = obj, "copy", true end)
+		makeActionBtn(detailsPane, "✂️ Ctrl+X Вырезать", Color3.fromRGB(70, 75, 90), 3).MouseButton1Click:Connect(function() clipboardObj, clipboardMode, pasteBtn.Visible = obj, "cut", true end)
+		makeActionBtn(detailsPane, "🗑️ Del Удалить", Color3.fromRGB(185, 45, 45), 4).MouseButton1Click:Connect(function() pcall(function() obj:Destroy() end); selectedObj = nil; updateGizmos(); updateDetails(nil); renderCenter() end)
+	end
+
+	if obj:IsA("GuiObject") or obj:IsA("LayerCollector") then
+		makeActionBtn(detailsPane, "🖼️ Клон в отдельное окно", Color3.fromRGB(0, 103, 192), 5).MouseButton1Click:Connect(function() openGuiPreview(obj) end)
+		if obj:IsA("GuiObject") then
+			makeActionBtn(detailsPane, "✋ Мувер / Ресайз GUI [T/B]", Color3.fromRGB(45, 120, 95), 6).MouseButton1Click:Connect(function() setBTool("move") end)
+		end
+	elseif obj:IsA("Sound") then
+		makeActionBtn(detailsPane, "▶ Слушать", Color3.fromRGB(16, 137, 62), 5).MouseButton1Click:Connect(function() previewSound:Stop(); previewSound.SoundId = obj.SoundId; previewSound:Play() end)
+		makeActionBtn(detailsPane, "⏹ Стоп", Color3.fromRGB(150, 55, 55), 6).MouseButton1Click:Connect(function() previewSound:Stop() end)
+	elseif obj:IsA("RemoteEvent") or obj:IsA("RemoteFunction") then
+		local rBox = Instance.new("TextBox")
+		rBox.Size = UDim2.new(1, 0, 0, 42); rBox.BackgroundColor3 = Color3.fromRGB(22, 22, 28); rBox.TextColor3 = Color3.new(1, 1, 1)
+		rBox.PlaceholderText = 'Аргументы: 100, "test", true'; rBox.Text = ""; rBox.Font = Enum.Font.Code; rBox.TextSize = 11; rBox.LayoutOrder = 5; rBox.Parent = detailsPane
+		makeActionBtn(detailsPane, "🚀 FireServer / InvokeServer", Color3.fromRGB(185, 105, 20), 6).MouseButton1Click:Connect(function()
+			local args = {}
+			for tok in rBox.Text:gmatch("[^,]+") do
+				local s = tok:match("^%s*(.-)%s*$")
+				if s == "true" then table.insert(args, true) elseif s == "false" then table.insert(args, false) elseif tonumber(s) then table.insert(args, tonumber(s)) else table.insert(args, s:gsub('^"(.*)"$', "%1")) end
+			end
+			pcall(function() if obj:IsA("RemoteEvent") then obj:FireServer(table.unpack(args)) else obj:InvokeServer(table.unpack(args)) end end)
+		end)
+	end
+
+	local editProps = { "Name", "Position", "Size", "Orientation", "Color", "BackgroundColor3", "TextColor3", "Transparency", "BackgroundTransparency", "Anchored", "CanCollide", "Text", "Image", "Visible", "Enabled", "Value", "SoundId", "Volume", "WalkSpeed" }
+	local ord = 20
+	for _, pName in ipairs(editProps) do
+		local ok, val = pcall(function() return obj[pName] end)
+		if ok and val ~= nil then ord += 1; addPropEditor(obj, pName, val, ord) end
+	end
+end
+local function pasteClipboard()
+	if not clipboardObj or not clipboardObj.Parent then return end
+	local target = currentFolder or workspace
+	if clipboardObj == target or clipboardObj:IsAncestorOf(target) then return end
+	pcall(function()
+		if clipboardMode == "copy" then clipboardObj:Clone().Parent = target
+		else clipboardObj.Parent = target; clipboardObj, clipboardMode, pasteBtn.Visible = nil, nil, false end
+	end)
+	renderCenter()
+end
+
+local function createRow(obj, idx)
+	local row = Instance.new("TextButton")
+	row.Size = UDim2.new(1, -4, 0, 25); row.BackgroundColor3 = (selectedObj == obj) and Color3.fromRGB(0, 103, 192) or Color3.fromRGB(36, 36, 44)
+	row.BackgroundTransparency = (selectedObj == obj) and 0.1 or 0.35; row.TextXAlignment = Enum.TextXAlignment.Left; row.Font = Enum.Font.Gotham
+	row.TextSize = 12; row.TextColor3 = Color3.fromRGB(235, 235, 242); row.LayoutOrder = idx
+	row.Text = string.format(" %s  %s [%s]", getIcon(obj), obj.Name, obj.ClassName); row.Parent = centerPane; addCorner(row, 5)
+	if selectedObj == obj then selectedRow = row end
+
+	row.MouseButton1Click:Connect(function()
+		createDropdown.Visible = false
+		local now = tick()
+		if lastClickObj == obj and (now - lastClickTime) < 0.35 then
+			lastClickObj = nil; searchBox.Text = ""; if currentFolder ~= obj then table.insert(history, currentFolder) end
+			currentFolder = obj; selectedObj = nil; updateGizmos(); updateDetails(obj)
+			if tabs[activeTab] then tabs[activeTab].folder = obj; renderTabs() end
+			pathBox.Text = getFullPath(obj); renderCenter(); return
+		end
+		lastClickObj, lastClickTime = obj, now
+		if selectedRow and selectedRow.Parent then selectedRow.BackgroundColor3 = Color3.fromRGB(36, 36, 44) end
+		selectedObj, selectedRow = obj, row; row.BackgroundColor3 = Color3.fromRGB(0, 103, 192)
+		pathBox.Text = getFullPath(obj); updateGizmos(); updateDetails(obj)
+	end)
+end
+local function appendBatch()
+	if loadMoreBtn then loadMoreBtn:Destroy(); loadMoreBtn = nil end
+	local endIdx = math.min(renderedCount + BATCH_SIZE, #cachedItems)
+	for i = renderedCount + 1, endIdx do if cachedItems[i] and (cachedItems[i].Parent or cachedItems[i] == game) then createRow(cachedItems[i], i) end end
+	renderedCount = endIdx
+	if renderedCount < #cachedItems then
+		loadMoreBtn = Instance.new("TextButton"); loadMoreBtn.Size = UDim2.new(1, -4, 0, 28); loadMoreBtn.BackgroundColor3 = Color3.fromRGB(0, 103, 192)
+		loadMoreBtn.TextColor3 = Color3.new(1, 1, 1); loadMoreBtn.Text = "⬇ Загрузить ещё (" .. (#cachedItems - renderedCount) .. ")"; loadMoreBtn.LayoutOrder = renderedCount + 1; loadMoreBtn.Parent = centerPane
+		loadMoreBtn.MouseButton1Click:Connect(appendBatch)
+	end
+end
+
+renderCenter = function()
+	renderToken += 1; local tok = renderToken
+	centerPane.CanvasPosition = Vector2.new(0, 0); selectedRow, loadMoreBtn, renderedCount, cachedItems = nil, nil, 0, {}
+	for _, c in ipairs(centerPane:GetChildren()) do if c:IsA("TextButton") then c:Destroy() end end
+	local q = searchBox.Text:lower()
+	if q ~= "" then
+		for _, r in ipairs(currentFolder and { currentFolder } or ROOTS) do
+			for i, d in ipairs(r:GetDescendants()) do
+				if i % 1500 == 0 then task.wait(); if renderToken ~= tok then return end end
+				if d.Name:lower():find(q, 1, true) or d.ClassName:lower():find(q, 1, true) then table.insert(cachedItems, d); if #cachedItems >= 250 then break end end
+			end
+		end
+	else cachedItems = currentFolder and currentFolder:GetChildren() or ROOTS end
+	appendBatch()
+end
+
+mouse.Button1Down:Connect(function()
+	if not pickWorldMode then return end
+	local target = mouse.Target
+	if target then
+		pickWorldMode = false; currentFolder = target.Parent; selectedObj = target
+		if tabs[activeTab] then tabs[activeTab].folder = currentFolder; renderTabs() end
+		pathBox.Text = getFullPath(target); statusBar.Text = "🖱️ Выбрано в мире: " .. getFullPath(target)
+		updateGizmos(); updateDetails(target); renderCenter()
+	end
+end)
+renderTabs = function()
+	for _, c in ipairs(tabBar:GetChildren()) do if c:IsA("Frame") then c:Destroy() end end
+	for i, t in ipairs(tabs) do
+		local act = (i == activeTab)
+		local tf = Instance.new("Frame"); tf.Size = UDim2.new(0, 145, 0, act and 32 or 28); tf.BackgroundColor3 = act and Color3.fromRGB(25, 25, 30) or Color3.fromRGB(38, 38, 46); tf.LayoutOrder = i; tf.Parent = tabBar; addCorner(tf, 6)
+		local tb = Instance.new("TextButton"); tb.Size = UDim2.new(1, -24, 1, 0); tb.Position = UDim2.new(0, 6, 0, 0); tb.BackgroundTransparency = 1; tb.TextXAlignment = Enum.TextXAlignment.Left; tb.Font = Enum.Font.GothamBold; tb.TextSize = 11; tb.TextColor3 = Color3.new(1, 1, 1); tb.Text = t.folder and (getIcon(t.folder) .. " " .. t.folder.Name) or "💻 Этот компьютер"; tb.Parent = tf
+		tb.MouseButton1Click:Connect(function() if activeTab ~= i then switchTab(i) end end)
+		local cb = Instance.new("TextButton"); cb.Size = UDim2.new(0, 18, 0, 18); cb.Position = UDim2.new(1, -20, 0.5, -9); cb.BackgroundTransparency = 1; cb.TextColor3 = Color3.fromRGB(170, 170, 180); cb.Text = "×"; cb.Visible = (#tabs > 1); cb.Parent = tf
+		cb.MouseButton1Click:Connect(function() table.remove(tabs, i); activeTab = 0; switchTab(math.clamp(i, 1, #tabs)) end)
+	end
+end
+
+switchTab = function(idx)
+	if tabs[activeTab] then tabs[activeTab].folder, tabs[activeTab].history, tabs[activeTab].search = currentFolder, history, searchBox.Text end
+	activeTab = idx; local t = tabs[idx]; currentFolder, history, searchBox.Text, selectedObj = t.folder, t.history, t.search, nil
+	pathBox.Text = getFullPath(currentFolder); updateGizmos(); updateDetails(currentFolder); renderTabs(); renderCenter()
+end
+
+addTabBtn.MouseButton1Click:Connect(function() table.insert(tabs, { folder = nil, history = {}, search = "" }); switchTab(#tabs) end)
+pickWorldBtn.MouseButton1Click:Connect(function() pickWorldMode = not pickWorldMode; updateGizmos(); statusBar.Text = pickWorldMode and "🖱️ Кликни по объекту в Workspace..." or "Выбор в мире выключен" end)
+btoolMoveBtn.MouseButton1Click:Connect(function() setBTool("move") end)
+btoolRotBtn.MouseButton1Click:Connect(function() setBTool("rotate") end)
+btoolSizeBtn.MouseButton1Click:Connect(function() setBTool("resize") end)
+pasteBtn.MouseButton1Click:Connect(pasteClipboard)
+backBtn.MouseButton1Click:Connect(function() if #history > 0 then currentFolder = table.remove(history); pathBox.Text = getFullPath(currentFolder); renderCenter() end end)
+upBtn.MouseButton1Click:Connect(function() if currentFolder then currentFolder = (currentFolder.Parent == game) and nil or currentFolder.Parent; pathBox.Text = getFullPath(currentFolder); renderCenter() end end)
+homeBtn.MouseButton1Click:Connect(function() currentFolder = nil; searchBox.Text = ""; pathBox.Text = "game"; renderCenter() end)
+searchBox:GetPropertyChangedSignal("Text"):Connect(renderCenter)
+
+for _, cls in ipairs(CREATABLE) do
+	local it = Instance.new("TextButton"); it.Size = UDim2.new(1, 0, 0, 23); it.BackgroundColor3 = Color3.fromRGB(44, 44, 54); it.TextColor3 = Color3.new(1, 1, 1); it.Text = " " .. cls; it.ZIndex = 21; it.Parent = createDropdown
+	it.MouseButton1Click:Connect(function() createDropdown.Visible = false; local n = Instance.new(cls); n.Name = "New_" .. cls; n.Parent = currentFolder or workspace; renderCenter() end)
+end
+createMenuBtn.MouseButton1Click:Connect(function() createDropdown.Visible = not createDropdown.Visible end)
+
+for _, r in ipairs(ROOTS) do
+	local it = Instance.new("TextButton"); it.Size = UDim2.new(1, 0, 0, 26); it.BackgroundTransparency = 1; it.TextXAlignment = Enum.TextXAlignment.Left; it.Font = Enum.Font.Gotham; it.TextSize = 12; it.TextColor3 = Color3.fromRGB(215, 215, 225); it.Text = "  " .. getIcon(r) .. " " .. r.Name; it.Parent = sidePane
+	it.MouseButton1Click:Connect(function() currentFolder = r; pathBox.Text = getFullPath(r); if tabs[activeTab] then tabs[activeTab].folder = r; renderTabs() end; renderCenter() end)
+end
+
+local isOpen = true
+local inpConn = UserInputService.InputBegan:Connect(function(inp, gp)
+	if gp then return end
+	local ctrl = UserInputService:IsKeyDown(Enum.KeyCode.LeftControl) or UserInputService:IsKeyDown(Enum.KeyCode.RightControl)
+	if inp.KeyCode == Enum.KeyCode.F4 then isOpen = not isOpen; main.Visible = isOpen; taskbarBtn.Visible = not isOpen
+	elseif inp.KeyCode == Enum.KeyCode.V then pickWorldMode = not pickWorldMode; updateGizmos()
+	elseif inp.KeyCode == Enum.KeyCode.T then setBTool("move")
+	elseif inp.KeyCode == Enum.KeyCode.R then setBTool("rotate")
+	elseif inp.KeyCode == Enum.KeyCode.B then setBTool("resize")
+	elseif ctrl and inp.KeyCode == Enum.KeyCode.D and selectedObj then duplicateObj(selectedObj)
+	elseif ctrl and inp.KeyCode == Enum.KeyCode.C and selectedObj then clipboardObj, clipboardMode, pasteBtn.Visible = selectedObj, "copy", true
+	elseif ctrl and inp.KeyCode == Enum.KeyCode.X and selectedObj then clipboardObj, clipboardMode, pasteBtn.Visible = selectedObj, "cut", true
+	elseif ctrl and inp.KeyCode == Enum.KeyCode.V then pasteClipboard()
+	elseif inp.KeyCode == Enum.KeyCode.Delete and selectedObj and selectedObj.Parent ~= game then pcall(function() selectedObj:Destroy() end); selectedObj = nil; updateGizmos(); renderCenter() end
+end)
+
+minBtn.MouseButton1Click:Connect(function() isOpen = false; main.Visible = false; taskbarBtn.Visible = true end)
+taskbarBtn.MouseButton1Click:Connect(function() isOpen = true; main.Visible = true; taskbarBtn.Visible = false end)
+destroyBtn.MouseButton1Click:Connect(function() inpConn:Disconnect(); previewSound:Destroy(); gui:Destroy() end)
+
+table.insert(tabs, { folder = nil, history = {}, search = "" })
+switchTab(1)
